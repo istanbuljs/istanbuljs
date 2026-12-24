@@ -10,6 +10,8 @@ const COMMENT_RE = /^\s*istanbul\s+ignore\s+(if|else|next)(?=\W|$)/;
 const COMMENT_FILE_RE = /^\s*istanbul\s+ignore\s+(file)(?=\W|$)/;
 // source map URL pattern
 const SOURCE_MAP_RE = /[#@]\s*sourceMappingURL=(.*)\s*$/m;
+// pattern for the keys under which compilers store the types of decorated code
+const DECORATOR_METADATA_RE = /^design:(type|paramtypes|returntype)$/;
 
 // generate a variable name from hashing the supplied file path
 function genVar(filename) {
@@ -95,6 +97,51 @@ class VisitState {
         );
     }
 
+    // With `emitDecoratorMetadata`, compilers hand the types of decorated code
+    // to a decorator. A type may not exist at runtime, so they guard it with a
+    // `typeof` check that falls back to `Object`:
+    //
+    //   // TypeScript
+    //   __metadata("design:type", typeof (_a = typeof Foo !== "undefined" && Foo) === "function" ? _a : Object)
+    //   // swc, oxc and Babel
+    //   _ts_metadata("design:paramtypes", [typeof Foo === "undefined" ? Object : Foo])
+    //
+    // These branches don't exist in the original source and tests can't cover
+    // both sides of them, so they must not be reported.
+    isDecoratorTypeGuard(path) {
+        if (!path.isConditionalExpression()) {
+            return false;
+        }
+
+        const T = this.types;
+        const { test, consequent, alternate } = path.node;
+        const isObject = n => T.isIdentifier(n, { name: 'Object' });
+        // nested names are checked step by step, the first check is leftmost
+        const isTypeofCheck = n =>
+            T.isBinary(n)
+                ? isTypeofCheck(n.left)
+                : T.isUnaryExpression(n, { operator: 'typeof' });
+        if (
+            !(isObject(consequent) || isObject(alternate)) ||
+            !isTypeofCheck(test)
+        ) {
+            return false;
+        }
+
+        // the types of parameters are wrapped in an array
+        const type = path.parentPath.isArrayExpression()
+            ? path.parentPath
+            : path;
+        const call = type.parent;
+        return (
+            T.isCallExpression(call) &&
+            call.arguments.length === 2 &&
+            call.arguments[1] === type.node &&
+            T.isStringLiteral(call.arguments[0]) &&
+            DECORATOR_METADATA_RE.test(call.arguments[0].value)
+        );
+    }
+
     // all the generic stuff that needs to be done on enter for every node
     onEnter(path) {
         const n = path.node;
@@ -130,6 +177,12 @@ class VisitState {
             path.isClassMethod() &&
             this.ignoreClassMethods.some(name => name === path.node.key.name)
         ) {
+            this.nextIgnore = n;
+            return;
+        }
+
+        // else check for type guards that were added by a compiler
+        if (this.isDecoratorTypeGuard(path)) {
             this.nextIgnore = n;
             return;
         }
