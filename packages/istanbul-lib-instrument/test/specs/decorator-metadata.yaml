@@ -1,0 +1,102 @@
+---
+name: decorator metadata emitted by TypeScript
+code: |
+  var _a, _b, _c, _d;
+  class Foo {}
+  const ns = { Bar: Foo, inner: { Baz: Foo } };
+  const __metadata = (key, value) => [].concat(value);
+  output = [
+    __metadata("design:type", typeof (_a = typeof Foo !== "undefined" && Foo) === "function" ? _a : Object),
+    __metadata("design:returntype", typeof BigInt === "function" ? BigInt : Object),
+    __metadata("design:paramtypes", [String, typeof (_b = typeof ns !== "undefined" && ns.Bar) === "function" ? _b : Object, typeof (_d = typeof ns !== "undefined" && (_c = ns.inner) !== void 0 && _c.Baz) === "function" ? _d : Object])
+  ].map(types => types.map(type => type.name).join());
+tests:
+  - name: does not count type guards as branches
+    args: []
+    out: ['Foo', 'BigInt', 'String,Foo,Foo']
+    lines: { '3': 1, '4': 3, '5': 1, '9': 5 }
+    functions: { '0': 3, '1': 3, '2': 5 }
+    branches: {}
+    statements: { '0': 1, '1': 1, '2': 3, '3': 1, '4': 3, '5': 5 }
+
+---
+name: decorator metadata emitted by swc and oxc
+code: |
+  class Foo {}
+  const ns = { Bar: Foo };
+  const _ts_metadata = { _: (key, value) => [].concat(value) };
+  const _decorateMetadata = _ts_metadata._;
+  output = [
+    _ts_metadata._("design:type", typeof Foo === "undefined" ? Object : Foo),
+    (0, _ts_metadata._)("design:returntype", typeof missing === "undefined" || typeof missing.Foo === "undefined" ? Object : missing.Foo),
+    _decorateMetadata("design:paramtypes", [typeof Foo === "undefined" ? Object : Foo, typeof ns === "undefined" || typeof ns.Bar === "undefined" ? Object : ns.Bar])
+  ].map(types => types.map(type => type.name).join());
+tests:
+  - name: does not count type guards as branches
+    args: []
+    out: ['Foo', 'Object', 'Foo,Foo']
+    lines: { '2': 1, '3': 3, '4': 1, '5': 1, '9': 4 }
+    functions: { '0': 3, '1': 3, '2': 4 }
+    branches: {}
+    statements: { '0': 1, '1': 1, '2': 3, '3': 1, '4': 1, '5': 3, '6': 4 }
+
+---
+name: decorator metadata with logic reporting
+code: |
+  var _a;
+  class Foo {}
+  const __metadata = (key, value) => value.name;
+  output = __metadata("design:type", typeof (_a = typeof Foo !== "undefined" && Foo) === "function" ? _a : Object);
+instrumentOpts:
+  reportLogic: true
+tests:
+  - name: does not count type guards as branches
+    args: []
+    out: 'Foo'
+    lines: { '3': 1, '4': 1 }
+    functions: { '0': 1 }
+    branches: {}
+    branchesTrue: {}
+    statements: { '0': 1, '1': 1, '2': 1 }
+
+---
+name: conditionals next to decorator metadata
+code: |
+  class Foo {}
+  const metadata = (key, value) => value.name;
+  output = [
+    metadata("design:type", typeof Foo === "undefined" ? Object : Foo),
+    args[0] ? "yes" : "no",
+    args[0] && "yes"
+  ];
+tests:
+  - name: are still counted after a type guard was skipped
+    args: [true]
+    out: ['Foo', 'yes', 'yes']
+    lines: { '2': 1, '3': 1 }
+    functions: { '0': 1 }
+    branches: { '0': [1, 0], '1': [1, 1] }
+    statements: { '0': 1, '1': 1, '2': 1 }
+
+---
+name: conditionals that resemble type guards
+code: |
+  class Foo {}
+  const metadata = (key, value) => value.name;
+  output = [
+    metadata("design:type", args[0] ? Foo : Object),
+    metadata("design:type", typeof args[0] === "string" ? Foo : Array),
+    metadata("custom:type", typeof args[0] === "string" ? Foo : Object),
+    metadata("design:type", typeof args[0] === "string" ? Foo : Object, "extra"),
+    metadata("design:type", (() => typeof args[0] === "string" ? Foo : Object)()),
+    (typeof args[0] === "string" ? Foo : Object).name,
+    (typeof args[0] === "string" ? metadata : Object)("design:type", Foo).length
+  ];
+tests:
+  - name: are counted because no compiler emits them
+    args: [true]
+    out: ['Foo', 'Array', 'Object', 'Object', 'Object', 'Object', 11]
+    lines: { '2': 5, '3': 1, '8': 1 }
+    functions: { '0': 5, '1': 1 }
+    branches: { '0': [1, 0], '1': [0, 1], '2': [0, 1], '3': [0, 1], '4': [0, 1], '5': [0, 1], '6': [0, 1] }
+    statements: { '0': 1, '1': 5, '2': 1, '3': 1 }
