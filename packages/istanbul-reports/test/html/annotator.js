@@ -101,5 +101,36 @@ describe('annotator', () => {
                 '    <span class="missing-if-branch" title="else path not taken" >E</span>                    if (!a) {'
             );
         });
+
+        // see: https://github.com/istanbuljs/istanbuljs/issues/836
+        it('marks an implicit else when the if path is ignored', () => {
+            const annotated = annotator(getFixture('github-836'), {
+                getSource() {
+                    return '/* istanbul ignore if */\nif (ready) { result = 1; }';
+                }
+            });
+            annotated.annotatedCode[1].should.equal(
+                '<span class="missing-if-branch" title="else path not taken" >E</span>if (ready) { result = 1; }'
+            );
+        });
+
+        it('keeps the source when an implicit else has no usable location', () => {
+            const coverage = istanbulLibCoverage.createFileCoverage('foo.js');
+            coverage.branchMap[0] = {
+                type: 'if',
+                locations: [{ start: {}, end: {} }]
+            };
+            coverage.b[0] = [0];
+            const source = 'if (ready) { result = 1; }';
+            for (const loc of [undefined, {}]) {
+                coverage.branchMap[0].loc = loc;
+                const annotated = annotator(coverage, {
+                    getSource() {
+                        return source;
+                    }
+                });
+                annotated.annotatedCode[0].should.equal(source);
+            }
+        });
     });
 });

@@ -166,10 +166,21 @@ function annotateBranches(fileCoverage, structuredText) {
             ) {
                 count = branchArray[i];
                 meta = metaArray[i];
-                startCol = meta.start.column;
-                endCol = meta.end.column + 1;
-                startLine = meta.start.line;
-                endLine = meta.end.line;
+                const implicitElse =
+                    branchMeta[branchName].type === 'if' &&
+                    meta.start.line === undefined;
+                // An implicit else has no location. If the if path was
+                // ignored, only the enclosing statement has one.
+                const location = implicitElse
+                    ? metaArray[i - 1] || branchMeta[branchName].loc
+                    : meta;
+                if (!location || !location.start || !location.end) {
+                    continue;
+                }
+                startCol = location.start.column;
+                endCol = location.end.column + 1;
+                startLine = location.start.line;
+                endLine = location.end.line;
                 openSpan =
                     lt +
                     'span class="branch-' +
@@ -180,22 +191,6 @@ function annotateBranches(fileCoverage, structuredText) {
                     title('branch not covered') +
                     gt;
                 closeSpan = lt + '/span' + gt;
-
-                // If the branch is an implicit else from an if statement,
-                // then the coverage report won't show a statistic.
-                // Therefore, the previous branch will be used to report that
-                // there is no coverage on that implicit branch.
-                if (
-                    count === 0 &&
-                    startLine === undefined &&
-                    branchMeta[branchName].type === 'if'
-                ) {
-                    const prevMeta = metaArray[i - 1];
-                    startCol = prevMeta.start.column;
-                    endCol = prevMeta.end.column + 1;
-                    startLine = prevMeta.start.line;
-                    endLine = prevMeta.end.line;
-                }
 
                 if (count === 0 && structuredText[startLine]) {
                     //skip branches taken
@@ -208,6 +203,7 @@ function annotateBranches(fileCoverage, structuredText) {
                     if (branchMeta[branchName].type === 'if') {
                         // 'if' is a special case
                         // since the else branch might not be visible, being nonexistent
+                        const isElse = i > 0 || implicitElse;
                         text.insertAt(
                             startCol,
                             lt +
@@ -217,11 +213,10 @@ function annotateBranches(fileCoverage, structuredText) {
                                     : 'missing-if-branch') +
                                 '"' +
                                 title(
-                                    (i === 0 ? 'if' : 'else') +
-                                        ' path not taken'
+                                    (isElse ? 'else' : 'if') + ' path not taken'
                                 ) +
                                 gt +
-                                (i === 0 ? 'I' : 'E') +
+                                (isElse ? 'E' : 'I') +
                                 lt +
                                 '/span' +
                                 gt,
