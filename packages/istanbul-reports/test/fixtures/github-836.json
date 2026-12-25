@@ -1,0 +1,23 @@
+{
+  "statementMap": {
+    "0": {
+      "start": { "line": 2, "column": 0 },
+      "end": { "line": 2, "column": 26 }
+    }
+  },
+  "fnMap": {},
+  "branchMap": {
+    "0": {
+      "loc": {
+        "start": { "line": 2, "column": 0 },
+        "end": { "line": 2, "column": 26 }
+      },
+      "type": "if",
+      "locations": [{ "start": {}, "end": {} }],
+      "line": 2
+    }
+  },
+  "s": { "0": 1 },
+  "f": {},
+  "b": { "0": [0] }
+}
